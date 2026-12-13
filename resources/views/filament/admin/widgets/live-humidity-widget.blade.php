@@ -57,24 +57,6 @@
                             </x-filament::badge>
                         </div>
                     </div>
-
-                    <div style="border: 1px solid rgba(156, 163, 175, 0.25); border-radius: 0.75rem; padding: 0.75rem 1rem;">
-                        <div style="font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7;">
-                            Valve Pusat
-                        </div>
-                        <div style="margin-top: 0.5rem;">
-                            @if($katupPusat)
-                                <x-filament::badge color="info" icon="heroicon-m-bolt">
-                                    TERBUKA (ON)
-                                </x-filament::badge>
-                            @else
-                                <x-filament::badge color="gray">
-                                    TERTUTUP (OFF)
-                                </x-filament::badge>
-                            @endif
-                        </div>
-                    </div>
-
                     <div style="border: 1px solid rgba(156, 163, 175, 0.25); border-radius: 0.75rem; padding: 0.75rem 1rem;">
                         <div style="font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.7;">
                             Mode Penyiraman
