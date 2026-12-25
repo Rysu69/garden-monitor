@@ -3,14 +3,19 @@
         @php
             $humidity = (float) ($telemetry['humidity'] ?? 0);
             $threshold = (int) ($telemetry['batas_tanah_kering'] ?? ($setting?->min_humidity_threshold ?? 30));
-            $maxHumidity = (int) ($setting?->max_humidity_threshold ?? 70);
+            $maxHumidity = (int) ($telemetry['batas_tanah_basah'] ?? ($setting?->max_humidity_threshold ?? 70));
 
-            $status = $humidity < $threshold ? 'Kering' : ($humidity >= $maxHumidity ? 'Basah' : 'Optimal');
+            $status = $humidity <= $threshold ? 'Kering' : ($humidity >= $maxHumidity ? 'Basah' : 'Optimal');
             $statusColor = $status === 'Kering' ? 'danger' : ($status === 'Basah' ? 'info' : 'success');
 
-            $katupPusat = (bool) ($telemetry['katup_pusat'] ?? false);
             $modeAktif = strtolower((string) ($telemetry['mode_aktif'] ?? 'manual'));
             $isAuto = in_array($modeAktif, ['auto', 'otomatis', '1', 'true'], true);
+            $modeLabel = match ($modeAktif) {
+                'auto', 'otomatis', '1', 'true' => 'OTOMATIS',
+                'jadwal' => 'JADWAL',
+                default => 'MANUAL',
+            };
+            $modeColor = $modeAktif === 'jadwal' ? 'info' : ($isAuto ? 'success' : 'warning');
 
             $c1 = $telemetry['cabang_1'] ?? ['debit' => 0, 'online' => false, 'katup_aktif' => false];
             $c2 = $telemetry['cabang_2'] ?? ['debit' => 0, 'online' => false, 'katup_aktif' => false];
@@ -37,9 +42,14 @@
                     </div>
 
                     <p style="margin: 0.25rem 0 0; font-size: 0.875rem; opacity: 0.75;">
-                        Batas Tanah Kering: <strong>{{ $threshold }}%</strong> •
+                        Rentang kelembapan: <strong>{{ $threshold }}%–{{ $maxHumidity }}%</strong> •
                         Updated: {{ $telemetry['last_seen'] }}
                     </p>
+                    @if(! ($telemetry['connected'] ?? false) && ! empty($telemetry['error']))
+                        <p style="margin: 0.25rem 0 0; font-size: 0.8rem; color: #ef4444;">
+                            {{ $telemetry['error'] }}
+                        </p>
+                    @endif
                 </div>
 
                 {{-- 3 Metrik Utama --}}
@@ -62,8 +72,8 @@
                             Mode Penyiraman
                         </div>
                         <div style="margin-top: 0.5rem;">
-                            <x-filament::badge :color="$isAuto ? 'success' : 'warning'">
-                                {{ strtoupper($modeAktif) }}
+                            <x-filament::badge :color="$modeColor">
+                                {{ $modeLabel }}
                             </x-filament::badge>
                         </div>
                     </div>
@@ -80,7 +90,7 @@
                         </h3>
 
                         <x-filament::badge :color="$c1['online'] ? 'success' : 'danger'">
-                            {{ $c1['online'] ? 'SLAVE 1 ONLINE' : 'SLAVE 1 OFFLINE' }}
+                            {{ $c1['online'] ? 'MASTER ONLINE' : 'MASTER OFFLINE' }}
                         </x-filament::badge>
                     </div>
 

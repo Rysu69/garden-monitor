@@ -22,9 +22,12 @@
 /public/js/filament
 /public/storage
 /storage/*.key
+/storage/app/firebase/*.json
 /storage/pail
 /vendor
 _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+/firmware/master/secrets.h
+/firmware/slave2/secrets.h

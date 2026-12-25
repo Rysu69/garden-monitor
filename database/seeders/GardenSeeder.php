@@ -18,6 +18,7 @@ class GardenSeeder extends Seeder
                 'min_humidity_threshold' => 45,
                 'pump_duration_seconds' => 15,
                 'auto_mode' => true,
+                'watering_mode' => 'otomatis',
             ]
         );
 
@@ -29,6 +30,7 @@ class GardenSeeder extends Seeder
                 'min_humidity_threshold' => 45,
                 'pump_duration_seconds' => 15,
                 'auto_mode' => true,
+                'watering_mode' => 'otomatis',
             ]
         );
 

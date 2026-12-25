@@ -5,19 +5,20 @@ namespace App\Filament\Admin\Pages;
 use App\Models\WateringSetting;
 use App\Services\GardenTelemetryService;
 use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @property-read Schema $form
  */
 class WateringControl extends Page
 {
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-adjustments-horizontal';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-adjustments-horizontal';
 
     protected static ?string $navigationLabel = 'Pengaturan Penyiraman';
 
@@ -38,15 +39,26 @@ class WateringControl extends Page
                 'max_humidity_threshold' => 70,
                 'pump_duration_seconds' => 15,
                 'auto_mode' => false,
+                'watering_mode' => 'manual',
+                'watering_schedules' => [],
             ]
         );
 
-        $this->form->fill([
+        $state = [
             'crop_name' => $setting->crop_name,
             'min_humidity_threshold' => $setting->min_humidity_threshold,
             'max_humidity_threshold' => $setting->max_humidity_threshold ?? 70,
-            'auto_mode' => $setting->auto_mode,
-        ]);
+            'watering_mode' => $setting->watering_mode ?: ($setting->auto_mode ? 'otomatis' : 'manual'),
+        ];
+
+        $schedules = $setting->watering_schedules ?? [];
+
+        for ($index = 0; $index < 3; $index++) {
+            $state['schedule_'.($index + 1).'_start'] = $schedules[$index]['start'] ?? '';
+            $state['schedule_'.($index + 1).'_end'] = $schedules[$index]['end'] ?? '';
+        }
+
+        $this->form->fill($state);
     }
 
     public function form(Schema $schema): Schema
@@ -63,7 +75,7 @@ class WateringControl extends Page
 
                         TextInput::make('min_humidity_threshold')
                             ->label('Batas Tanah Kering (Minimum)')
-                            ->helperText('Pompa akan menyala jika kelembapan tanah di bawah nilai ini.')
+                            ->helperText('Mode AUTO mulai menyiram saat kelembapan tanah mencapai atau turun di bawah nilai ini.')
                             ->numeric()
                             ->minValue(5)
                             ->maxValue(90)
@@ -72,7 +84,7 @@ class WateringControl extends Page
 
                         TextInput::make('max_humidity_threshold')
                             ->label('Batas Tanah Basah (Maksimum)')
-                            ->helperText('Pompa tidak akan menyala jika kelembapan tanah di atas nilai ini.')
+                            ->helperText('Mode AUTO berhenti menyiram saat kelembapan mencapai atau melebihi nilai ini.')
                             ->numeric()
                             ->minValue(10)
                             ->maxValue(95)
@@ -83,10 +95,27 @@ class WateringControl extends Page
                             ->suffix('%')
                             ->required(),
 
-                        Toggle::make('auto_mode')
-                            ->label('Mode Otomatis (AUTO)')
-                            ->helperText('nyalakan pompa secara otomatis.')
+                        Select::make('watering_mode')
+                            ->label('Mode Penyiraman')
+                            ->options([
+                                'manual' => 'Manual',
+                                'otomatis' => 'Otomatis (AUTO)',
+                                'jadwal' => 'Jadwal',
+                            ])
+                            ->default('manual')
+                            ->required()
                             ->columnSpanFull(),
+                    ])
+                    ->columns(2),
+                Section::make('Jadwal Penyiraman')
+                    ->description('Jadwal hanya digunakan pada mode Jadwal. Kedua cabang valve aktif bersama selama waktu yang dipilih.')
+                    ->schema([
+                        TextInput::make('schedule_1_start')->label('Jadwal 1 — Mulai')->placeholder('HH:MM')->maxLength(5),
+                        TextInput::make('schedule_1_end')->label('Jadwal 1 — Selesai')->placeholder('HH:MM')->maxLength(5),
+                        TextInput::make('schedule_2_start')->label('Jadwal 2 — Mulai')->placeholder('HH:MM')->maxLength(5),
+                        TextInput::make('schedule_2_end')->label('Jadwal 2 — Selesai')->placeholder('HH:MM')->maxLength(5),
+                        TextInput::make('schedule_3_start')->label('Jadwal 3 — Mulai')->placeholder('HH:MM')->maxLength(5),
+                        TextInput::make('schedule_3_end')->label('Jadwal 3 — Selesai')->placeholder('HH:MM')->maxLength(5),
                     ])
                     ->columns(2),
             ])
@@ -95,20 +124,63 @@ class WateringControl extends Page
 
     public function save(GardenTelemetryService $telemetry): void
     {
-        $state =$this->form->getState();
+        $state = $this->form->getState();
+        $schedules = [];
 
-        $setting = WateringSetting::firstOrCreate(['id' => 1]);$setting->update([
+        for ($index = 1; $index <= 3; $index++) {
+            $start = trim((string) ($state["schedule_{$index}_start"] ?? ''));
+            $end = trim((string) ($state["schedule_{$index}_end"] ?? ''));
+
+            if (($start === '') !== ($end === '')) {
+                throw ValidationException::withMessages([
+                    "data.schedule_{$index}_start" => "Jadwal {$index} harus mengisi waktu mulai dan selesai.",
+                ]);
+            }
+
+            if ($start === '') {
+                continue;
+            }
+
+            foreach ([$start, $end] as $time) {
+                $parsed = \DateTimeImmutable::createFromFormat('!H:i', $time);
+
+                if (! $parsed || $parsed->format('H:i') !== $time) {
+                    throw ValidationException::withMessages([
+                        "data.schedule_{$index}_start" => 'Waktu jadwal harus menggunakan format 24 jam HH:MM.',
+                    ]);
+                }
+            }
+
+            if ($start === $end) {
+                throw ValidationException::withMessages([
+                    "data.schedule_{$index}_end" => "Waktu mulai dan selesai jadwal {$index} tidak boleh sama.",
+                ]);
+            }
+
+            $schedules[] = ['start' => $start, 'end' => $end];
+        }
+
+        if ($state['watering_mode'] === 'jadwal' && $schedules === []) {
+            throw ValidationException::withMessages([
+                'data.schedule_1_start' => 'Isi setidaknya satu jadwal untuk menggunakan mode Jadwal.',
+            ]);
+        }
+
+        $setting = WateringSetting::firstOrCreate(['id' => 1]);
+        $setting->update([
             'crop_name' => $state['crop_name'],
             'min_humidity_threshold' => $state['min_humidity_threshold'],
             'max_humidity_threshold' => $state['max_humidity_threshold'],
-            'auto_mode' => $state['auto_mode'],
+            'watering_mode' => $state['watering_mode'],
+            'watering_schedules' => $schedules,
+            'auto_mode' => $state['watering_mode'] === 'otomatis',
         ]);
 
         $telemetry->syncSettings($setting);
 
         Notification::make()
             ->title('Pengaturan telah disimpan')
-            ->body("Zona: {$setting->crop_name} • Batas tanah kering: {$setting->min_humidity_threshold}\% • Mode: " . ($setting->auto_mode ? 'AUTO' : 'MANUAL'))
+            ->body("Zona: {$setting->crop_name} • Batas kelembapan: {$setting->min_humidity_threshold}%–{$setting->max_humidity_threshold}% • Mode: ".strtoupper($setting->watering_mode))
             ->success()
             ->send();
     }
@@ -120,7 +192,9 @@ class WateringControl extends Page
                 ->label('Buka valve 1')
                 ->icon('heroicon-o-play')
                 ->color('info')
-                ->action(function (GardenTelemetryService $telemetry): void {$telemetry->setValveState(1, true);
+                ->visible(fn (): bool => ($this->data['watering_mode'] ?? 'manual') === 'manual')
+                ->action(function (GardenTelemetryService $telemetry): void {
+                    $telemetry->setValveState(1, true);
 
                     Notification::make()
                         ->title('Valve Cabang 1 & valve Pusat dibuka')
@@ -132,7 +206,9 @@ class WateringControl extends Page
                 ->label('Buka valve 2')
                 ->icon('heroicon-o-play')
                 ->color('success')
-                ->action(function (GardenTelemetryService $telemetry): void {$telemetry->setValveState(2, true);
+                ->visible(fn (): bool => ($this->data['watering_mode'] ?? 'manual') === 'manual')
+                ->action(function (GardenTelemetryService $telemetry): void {
+                    $telemetry->setValveState(2, true);
 
                     Notification::make()
                         ->title('Valve Cabang 2 & valve Pusat dibuka')
@@ -144,7 +220,9 @@ class WateringControl extends Page
                 ->label('Tutup Semua valve')
                 ->icon('heroicon-o-stop')
                 ->color('danger')
-                ->action(function (GardenTelemetryService $telemetry): void {$telemetry->closeAllValves();
+                ->visible(fn (): bool => ($this->data['watering_mode'] ?? 'manual') === 'manual')
+                ->action(function (GardenTelemetryService $telemetry): void {
+                    $telemetry->closeAllValves();
 
                     Notification::make()
                         ->title('Semua katup ditutup (OFF)')
