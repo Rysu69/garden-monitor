@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "Monitoring": {
+      ".read": "auth != null && auth.token.email === 'your-firebase-device-user@example.com'",
+      ".write": "auth != null && auth.token.email === 'your-firebase-device-user@example.com'"
+    },
+    "smart_farming": {
+      ".read": "auth != null && auth.token.email === 'your-firebase-device-user@example.com'",
+      ".write": "auth != null && auth.token.email === 'your-firebase-device-user@example.com'"
+    }
+  }
+}

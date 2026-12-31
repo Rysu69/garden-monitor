@@ -1,58 +1,53 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Garden Monitor
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Dashboard Laravel dan Filament untuk memantau sistem penyiraman kebun berbasis ESP32, ESP-NOW, dan Firebase Realtime Database.
 
-## About Laravel
+## Fitur
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Pemantauan kelembapan tanah HD-38, debit dua flowmeter, status Master/Slave 2, dan keadaan valve.
+- Grafik riwayat kelembapan dari 24 jam terakhir.
+- Kontrol manual Valve Cabang 1, Valve Cabang 2, dan tutup semua valve.
+- Mode Otomatis berdasarkan batas kelembapan kering/basah.
+- Mode Jadwal hingga tiga rentang waktu harian; kedua cabang berjalan bersama.
+- Sinkronisasi pengaturan serta perintah dengan firmware melalui Firebase.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Menjalankan dashboard
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Persyaratan: PHP 8.3+, Composer, Node.js, dan database Laravel (SQLite merupakan konfigurasi contoh).
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```powershell
+composer install
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+php artisan key:generate
+php artisan migrate
+npm install
+npm run build
+php artisan serve
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Buka `/admin` dan masuk menggunakan akun admin Laravel.
 
-## Contributing
+### Konfigurasi Firebase Laravel
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Laravel menggunakan Firebase Admin SDK, bukan akun Firebase yang ditanam pada firmware:
 
-## Code of Conduct
+1. Buat service account untuk aplikasi server melalui Firebase Console.
+2. Simpan file JSON secara lokal di luar Git, misalnya `storage/app/firebase/service-account.json`.
+3. Atur `FIREBASE_CREDENTIALS` ke path absolut file tersebut dan `FIREBASE_DATABASE_URL` ke URL Realtime Database pada `.env`.
+4. Jangan menaruh service account JSON di `public/`, jangan commit file tersebut, dan batasi hak akses service account sesuai kebutuhan.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+`.env.example` hanya menyediakan nama variabel; isi konfigurasi lokal tidak disalin ke repository.
 
-## Security Vulnerabilities
+## Firmware IoT
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Sketch Master dan Slave 2, kontrak Firebase, cara upload, serta panduan kalibrasi tersedia di [firmware/README.md](firmware/README.md). File rahasia lokal `firmware/master/secrets.h` dan `firmware/slave2/secrets.h` harus dibuat dari template masing-masing dan tidak boleh dimasukkan ke Git.
 
-## License
+## Alur data
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```text
+HD-38 --ESP-NOW--> Master ESP32 --Firebase--> Laravel/Filament
+                       ^                         |
+                       +------ perintah/settings-+
+```
+
+Master menulis telemetry ke `Monitoring`. Dashboard membaca node tersebut, kemudian menyimpan setelan pada `smart_farming/pengaturan_mode` dan kontrol valve pada `smart_farming/kontrol_katup`. Format field firmware dijelaskan lengkap di dokumentasi firmware.
